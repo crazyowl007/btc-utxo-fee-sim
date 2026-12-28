@@ -1,0 +1,30 @@
+:root {
+  --bg: #0b1016;
+  --panel: #121922;
+  --panel-2: #18212c;
+  --line: #2a3848;
+  --text: #e8eef6;
+  --muted: #93a4b8;
+  --accent: #f7931a;
+  --mono: "IBM Plex Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  color: var(--text);
+  background: var(--bg);
+  font-family: "IBM Plex Sans", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(247, 147, 26, 0.08), transparent 50%),
+    var(--bg);
+}
+
+button, input, select { color: inherit; }
+
+.mono { font-family: var(--mono); }
