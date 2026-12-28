@@ -1,184 +1,51 @@
-import { useMemo, useState } from 'react'
-import { FeeEngine } from './components/FeeEngine'
-import { MinerCompare } from './components/MinerCompare'
-import { TxBuilder } from './components/TxBuilder'
-import { UtxoPool } from './components/UtxoPool'
-import {
-  buildTransaction,
-  feeForSize,
-  estimateTxSize,
-  parseBtcInput,
-  type ScriptType,
-  type Utxo,
-} from './lib/bitcoin'
-import {
-  INITIAL_UTXOS,
-  makeConsolidationUtxos,
-  makeCustomUtxo,
-  type PresetId,
-} from './lib/samples'
-import './App.css'
-
-const DEFAULT_SELECTED = ['daily-05']
+import { useEffect } from 'react'
+import { SiteShell } from './components/SiteShell'
+import { useProgress } from './hooks/useProgress'
+import { useRoute } from './hooks/useRoute'
+import { ComparePage } from './pages/ComparePage'
+import { HomePage } from './pages/HomePage'
+import { LessonPage } from './pages/LessonPage'
+import { QuizPage } from './pages/QuizPage'
+import { SimulatorPage } from './pages/SimulatorPage'
+import type { TrackedModuleId } from './lib/progress'
 
 export default function App() {
-  const [utxos, setUtxos] = useState<Utxo[]>(INITIAL_UTXOS)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(DEFAULT_SELECTED))
-  const [recipientBtc, setRecipientBtc] = useState('0.35')
-  const [recipientType, setRecipientType] = useState<ScriptType>('P2WPKH')
-  const [changeType, setChangeType] = useState<ScriptType>('P2WPKH')
-  const [includeChange, setIncludeChange] = useState(true)
-  const [feeRate, setFeeRate] = useState(12)
-  const [activePreset, setActivePreset] = useState<PresetId | null>('normal')
-  const [customCount, setCustomCount] = useState(1)
+  const route = useRoute()
+  const progress = useProgress()
 
-  const selected = useMemo(
-    () => utxos.filter((item) => selectedIds.has(item.id)),
-    [utxos, selectedIds],
+  useEffect(() => {
+    document.title = route ? `${route.title} · BTC 小白学习站` : '页面不存在 · BTC 小白学习站'
+  }, [route])
+
+  let page = (
+    <div className="site-frame not-found">
+      <p className="kicker">没有这一页</p>
+      <h1>回到学习总览</h1>
+      <p className="subtitle">这个地址不在站点导航里。</p>
+      <p>
+        <a className="cta" href="#/">
+          打开学习总览
+        </a>
+      </p>
+    </div>
   )
 
-  const recipientSats = parseBtcInput(recipientBtc) ?? 0
-
-  const result = useMemo(
-    () =>
-      buildTransaction({
-        inputs: selected,
-        recipientSats,
-        recipientType,
-        changeType,
-        includeChange,
-        feeRateSatVb: feeRate,
-      }),
-    [selected, recipientSats, recipientType, changeType, includeChange, feeRate],
-  )
-
-  function applyPreset(id: PresetId) {
-    setActivePreset(id)
-    if (id === 'normal') {
-      setUtxos(INITIAL_UTXOS)
-      setSelectedIds(new Set(['daily-05']))
-      setRecipientBtc('0.35')
-      setRecipientType('P2WPKH')
-      setChangeType('P2WPKH')
-      setIncludeChange(true)
-      setFeeRate(12)
-      return
-    }
-    if (id === 'forgotten-change') {
-      setUtxos(INITIAL_UTXOS)
-      setSelectedIds(new Set(['vault-10']))
-      setRecipientBtc('0.5')
-      setRecipientType('P2WPKH')
-      setChangeType('P2WPKH')
-      setIncludeChange(false)
-      setFeeRate(12)
-      return
-    }
-    const fragments = makeConsolidationUtxos(50)
-    const total = fragments.reduce((sum, item) => sum + item.valueSats, 0)
-    const size = estimateTxSize(
-      fragments.map((item) => item.type),
-      ['P2WPKH'],
+  if (route?.kind === 'home') page = <HomePage done={progress.done} />
+  else if (route?.kind === 'lesson') {
+    page = (
+      <LessonPage
+        moduleId={route.id}
+        done={progress.isDone(route.id as TrackedModuleId)}
+        onToggleDone={progress.toggle}
+      />
     )
-    const fee = feeForSize(size.vbytes, 12)
-    const pay = Math.max(0, total - fee)
-    setUtxos(fragments)
-    setSelectedIds(new Set(fragments.map((item) => item.id)))
-    setRecipientBtc((pay / 100_000_000).toFixed(8))
-    setRecipientType('P2WPKH')
-    setChangeType('P2WPKH')
-    setIncludeChange(false)
-    setFeeRate(12)
-  }
-
-  function resetAll() {
-    applyPreset('normal')
-    setCustomCount(1)
-  }
+  } else if (route?.id === 'simulator') page = <SimulatorPage />
+  else if (route?.id === 'compare') page = <ComparePage />
+  else if (route?.id === 'quiz') page = <QuizPage />
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div>
-          <p className="kicker">Bitcoin Engineering Console</p>
-          <h1>BTC UTXO 与手续费率交互模拟器</h1>
-          <p className="subtitle">
-            本地教学模拟：观察 UTXO 选择、Change Output、vByte 与 sat/vB 如何决定矿工费。不连接 Bitcoin 网络，不广播交易。
-          </p>
-        </div>
-        <div className="top-meta">
-          <span>1 BTC = 100,000,000 sats</span>
-          <span>费率区间 1–200 sat/vB</span>
-        </div>
-      </header>
-
-      <main className="layout">
-        <UtxoPool
-          utxos={utxos}
-          selectedIds={selectedIds}
-          activePreset={activePreset}
-          onToggle={(id) => {
-            setActivePreset(null)
-            setSelectedIds((prev) => {
-              const next = new Set(prev)
-              if (next.has(id)) next.delete(id)
-              else next.add(id)
-              return next
-            })
-          }}
-          onSelectAll={() => {
-            setActivePreset(null)
-            setSelectedIds(new Set(utxos.map((item) => item.id)))
-          }}
-          onClearSelection={() => {
-            setActivePreset(null)
-            setSelectedIds(new Set())
-          }}
-          onAdd={(valueSats, type, label) => {
-            const created = makeCustomUtxo(valueSats, type, label, customCount)
-            setCustomCount((n) => n + 1)
-            setUtxos((prev) => [created, ...prev])
-            setSelectedIds((prev) => new Set(prev).add(created.id))
-            setActivePreset(null)
-          }}
-          onReset={resetAll}
-          onPreset={applyPreset}
-        />
-
-        <div className="stack">
-          <TxBuilder
-            selectedCount={selected.length}
-            recipientBtc={recipientBtc}
-            recipientType={recipientType}
-            changeType={changeType}
-            includeChange={includeChange}
-            result={result}
-            onRecipientBtc={(value) => {
-              setRecipientBtc(value)
-              setActivePreset(null)
-            }}
-            onRecipientType={(value) => {
-              setRecipientType(value)
-              setActivePreset(null)
-            }}
-            onChangeType={(value) => {
-              setChangeType(value)
-              setActivePreset(null)
-            }}
-            onIncludeChange={(value) => {
-              setIncludeChange(value)
-              setActivePreset(null)
-            }}
-          />
-          <FeeEngine feeRate={feeRate} result={result} onFeeRate={setFeeRate} />
-        </div>
-      </main>
-
-      <MinerCompare
-        current={result}
-        currentAmountSats={result.recipientSats}
-        currentInputTypes={selected.map((item) => item.type)}
-      />
-    </div>
+    <SiteShell route={route} doneCount={progress.done.length}>
+      {page}
+    </SiteShell>
   )
 }
